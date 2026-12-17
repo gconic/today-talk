@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>오늘의 한마디</title>
-<meta name="claude:search" content="날짜마다 바뀌는 오늘의 명언 카드 페이지. 속담, 고전, 시, 명사의 말 중 한 문장을 보여주고 다른 한마디 보기와 복사하기 버튼이 있다. 하루 한 줄 명언, 데일리 quote 위젯과 비슷하다.">
+<title>오늘의 두마디</title>
+<meta name="claude:search" content="날짜마다 바뀌는 오늘의 명언 카드 페이지. 속담, 고전, 시, 명사의 말 중 두 문장을 보여주고 다른 두마디 보기와 복사하기 버튼이 있다. 하루 두 줄 명언, 데일리 quote 위젯과 비슷하다.">
 <style>
   :root {
     --bg: #f6f3ee;
@@ -58,21 +58,23 @@
     color: var(--accent);
   }
   #date { font-size: 14px; color: var(--muted); }
-  blockquote {
-    margin: 0;
-    min-height: 140px;
-    transition: opacity .25s ease;
+  #quotes { transition: opacity .25s ease; }
+  #quotes.fade { opacity: 0; }
+  blockquote { margin: 0; min-height: 110px; }
+  blockquote + blockquote {
+    margin-top: 28px;
+    padding-top: 28px;
+    border-top: 1px dashed var(--line);
   }
-  blockquote.fade { opacity: 0; }
-  #text {
-    margin: 0 0 20px;
+  .text {
+    margin: 0 0 16px;
     font-size: clamp(22px, 5vw, 28px);
     line-height: 1.55;
     font-weight: 600;
     word-break: keep-all;
   }
-  #author { font-size: 15px; font-style: normal; color: var(--muted); }
-  #author::before { content: "— "; }
+  .author { font-size: 15px; font-style: normal; color: var(--muted); }
+  .author::before { content: "— "; }
   nav {
     display: flex;
     gap: 8px;
@@ -114,18 +116,18 @@
 <body>
 <main>
   <header>
-    <h1>오늘의 한마디</h1>
+    <h1>오늘의 두마디</h1>
     <span id="date"></span>
   </header>
 
-  <blockquote id="quote" aria-live="polite">
-    <p id="text"></p>
-    <cite id="author"></cite>
-  </blockquote>
+  <div id="quotes" aria-live="polite">
+    <blockquote><p class="text"></p><cite class="author"></cite></blockquote>
+    <blockquote><p class="text"></p><cite class="author"></cite></blockquote>
+  </div>
 
   <nav>
-    <button id="today" type="button">오늘의 한마디</button>
-    <button id="next" type="button">다른 한마디</button>
+    <button id="today" type="button">오늘의 두마디</button>
+    <button id="next" type="button">다른 두마디</button>
     <button id="copy" type="button">복사하기</button>
   </nav>
 </main>
@@ -169,7 +171,7 @@
   const $ = (id) => document.getElementById(id);
   const now = new Date();
 
-  // 날짜를 시드로 같은 날에는 같은 한마디가 나오도록
+  // 날짜를 시드로 같은 날에는 같은 두마디가 나오도록
   const dayKey = now.getFullYear() * 10000 + (now.getMonth() + 1) * 100 + now.getDate();
   function hash(n) {
     n = (n ^ 61) ^ (n >>> 16);
@@ -177,20 +179,25 @@
     n ^= n >>> 15;
     return n >>> 0;
   }
-  const todayIndex = hash(dayKey) % QUOTES.length;
-  let current = todayIndex;
+  const N = QUOTES.length;
+  const first = hash(dayKey) % N;
+  // 두 번째는 첫 번째와 항상 다르게
+  const todayPair = [first, (first + 1 + hash(dayKey + 1) % (N - 1)) % N];
+  let current = todayPair;
 
   $("date").textContent = now.toLocaleDateString("ko-KR", {
     year: "numeric", month: "long", day: "numeric", weekday: "short",
   });
 
-  function show(i, animate = true) {
-    current = i;
-    const q = QUOTES[i];
-    const box = $("quote");
+  function show(pair, animate = true) {
+    current = pair;
+    const box = $("quotes");
     const apply = () => {
-      $("text").textContent = q.text;
-      $("author").textContent = q.author;
+      box.querySelectorAll("blockquote").forEach((el, k) => {
+        const q = QUOTES[pair[k]];
+        el.querySelector(".text").textContent = q.text;
+        el.querySelector(".author").textContent = q.author;
+      });
       box.classList.remove("fade");
     };
     if (!animate) return apply();
@@ -206,15 +213,18 @@
     toast.timer = setTimeout(() => t.classList.remove("show"), 1600);
   }
 
-  $("today").addEventListener("click", () => show(todayIndex));
+  $("today").addEventListener("click", () => show(todayPair));
   $("next").addEventListener("click", () => {
-    let i;
-    do { i = Math.floor(Math.random() * QUOTES.length); } while (i === current);
-    show(i);
+    // 지금 보이는 두 문장과 겹치지 않는 새 두 문장
+    const pool = QUOTES.map((_, i) => i).filter((i) => !current.includes(i));
+    const a = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
+    const b = pool[Math.floor(Math.random() * pool.length)];
+    show([a, b]);
   });
   $("copy").addEventListener("click", async () => {
-    const q = QUOTES[current];
-    const body = `“${q.text}” — ${q.author}`;
+    const body = current
+      .map((i) => `“${QUOTES[i].text}” — ${QUOTES[i].author}`)
+      .join("\n\n");
     try {
       await navigator.clipboard.writeText(body);
       toast("복사했어요");
@@ -223,7 +233,7 @@
     }
   });
 
-  show(todayIndex, false);
+  show(todayPair, false);
 </script>
 </body>
 </html>
